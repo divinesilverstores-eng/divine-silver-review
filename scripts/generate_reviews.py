@@ -18,7 +18,7 @@ HISTORY_FILE = ROOT_DIR / "reviews_history.json"
 ALLOWED_CATEGORIES = ("designs", "quality", "gifting", "service")
 TARGET_COUNT = int(os.environ.get("REVIEW_COUNT", "24"))
 MAX_HISTORY = 120
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4.4-flash-lite")
 
 BANNED_PHRASES = (
     "top-notch",
