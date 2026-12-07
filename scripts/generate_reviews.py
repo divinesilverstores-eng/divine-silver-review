@@ -50,6 +50,21 @@ BANNED_PHRASES = (
     "hidden gem",
     "craftsmanship",
     "second to none",
+    "kitchen work",
+    "rattle",
+    "baby shower",
+    "rough spots",
+    "rough use",
+    "on their scale",
+    "looked decent",
+    "murti",
+    "idol",
+    "statue",
+    "gift article",
+    "showpiece",
+    "utensil",
+    "pooja",
+    "silver coin",
 )
 
 
@@ -102,30 +117,47 @@ def load_history() -> list[str]:
 
 
 def build_prompt(recent_reviews: list[str], count: int) -> str:
-    """Build a prompt that generates varied, human-sounding Indian customer reviews."""
+    """Build a prompt tailored to Divine Silver Jewel's exact jewellery catalog and tone."""
+    per_cat = max(1, count // len(ALLOWED_CATEGORIES))
     avoid_block = "\n".join(f"- {r}" for r in recent_reviews[-45:]) if recent_reviews else "(none)"
-    return f"""Write {count} brand-new, realistic Google review suggestions for a silver jewellery store named "Divine Silver Jewel" in Junagadh, Gujarat (India).
+    return f"""Write {count} brand-new Google review suggestions ({per_cat} per category) for "Divine Silver Jewel", a pure silver jewellery showroom in Junagadh, Gujarat (India).
 
-Business context:
-- Sells pure 925/fine silver jewellery: couple rings, rings, chains, bracelets, anklets (payal), daily-wear pieces, festive jewellery, and silver gift items.
-- Known for neat finishing, reasonable/fair pricing, polite & patient staff, trustworthy silver purity, and clean packaging.
+Exact products sold here (ONLY mention items from this catalog):
+- Rings: couple rings, gents rings, ladies rings, toe rings
+- Bracelets & Kada: ladies bracelets, gents bracelets, gents kada, ladies kada bracelets, baby kada, kadli, najariya
+- Neck & Ear jewellery: chains, men's chains, pendants, pendant sets, necklaces, mangalsutras, earrings, bali, men's studs
+- Foot jewellery: anklets, payal
 
-Strict realism rules (VERY IMPORTANT):
-1. Sound like real Indian shoppers typing naturally on their phone — simple, warm, everyday English (not marketing copy).
-2. Vary the length across the batch:
-   - About 1/3 should be very short (5 to 9 words), e.g. "Nice silver rings and polite staff."
-   - About 1/3 should be medium (10 to 17 words).
-   - About 1/3 should be slightly detailed (18 to 28 words), mentioning specific visits, gifting, family, or Junagadh naturally.
-3. Vary sentence openings — do NOT start many reviews with "Great", "Best", "Excellent", or "Amazing". Mix natural openings like "Bought...", "Visited...", "Really liked...", "Good...", "Found...", "Came here for...", "Happy with...", "My family...", etc.
-4. Mention Junagadh in only 2 or 3 reviews, not all of them.
-5. NEVER use robotic AI buzzwords like: top-notch, unparalleled, exquisite, impeccable, seamless, delighted, plethora, testament, exceeded expectations, hidden gem, must-visit, look no further, craftsmanship.
-6. No emojis, no hashtags, no exclamation mark overuse (at most 1 exclamation mark in 2-3 reviews, mostly plain periods).
-7. Distribute evenly across these exact 4 categories:
-   - "designs": variety, lightweight, couple rings, daily wear, chains, anklets, trendy styles
-   - "quality": pure silver, shine, neat finishing, trustworthy shop, durability
-   - "gifting": gifts for wedding, anniversary, birthday, family, neat packaging
-   - "service": helpful/polite staff, patient service, fair/reasonable price, quick billing
-8. Do NOT repeat or closely paraphrase any of these previously used reviews:
+STRICTLY DO NOT SELL (NEVER mention these):
+- NO murtis / idols / statues
+- NO silver gift articles / showpieces / utensils / pooja items / coins / baby rattles
+
+Exact style reference (match this crisp, warm, classy, 5-star showroom tone — do NOT copy):
+- "Beautiful silver jewellery collection with really elegant designs."
+- "Excellent quality and the finishing is very neat."
+- "Staff was very helpful and polite throughout."
+- "Loved the designs, perfect for gifting."
+- "Premium quality silver at a fair price."
+- "Lovely couple ring designs, absolutely love them."
+- "Trustworthy shop with genuine, pure silver."
+- "Friendly service and a smooth shopping experience."
+
+Language mix:
+- 21 reviews in clean, natural, classy English (7 to 16 words each, just like the examples above).
+- 3 reviews in light, natural Indian Hinglish (Roman script, warm & polite), e.g., "Couple rings aur bracelets ka collection bahut accha hai, staff bhi supportive hai."
+
+Strict rules (VERY IMPORTANT):
+1. Perspective: Written by a happy shopper right after buying silver jewellery at the showroom — NEVER mention "weeks of use", "rough use", "kitchen", "weighing scale", or lukewarm words like "decent".
+2. Gifting category: Always about gifting *silver jewellery* (e.g. couple rings, ladies bracelet, pendant set, men's chain, baby kada/kadli, necklace) — NEVER "gift articles" or "murtis".
+3. Mention "Junagadh" in only 2 or 3 reviews total.
+4. NEVER use heavy AI buzzwords: top-notch, unparalleled, exquisite, impeccable, seamless, delighted, plethora, testament, exceeded expectations, hidden gem, must-visit, look no further, craftsmanship, second to none.
+5. No emojis, no hashtags, no quotation marks, plain period at the end.
+6. Generate EXACTLY {per_cat} reviews for EACH of these 4 categories:
+   - "designs": variety, stylish/lightweight pieces, couple/gents/ladies rings, chains, kada, bracelets, payal, earrings, pendant sets, mangalsutra, necklaces, baby kada/najariya
+   - "quality": genuine pure silver, neat finishing, bright shine, trustworthy showroom
+   - "gifting": gifting silver jewellery (rings, bracelets, pendant sets, chains, baby kada/kadli) to family/loved ones, nice packaging
+   - "service": helpful & polite staff, fair/reasonable prices, smooth shopping experience
+7. Do NOT repeat or closely paraphrase any of these previously used reviews:
 {avoid_block}
 """
 
@@ -333,9 +365,10 @@ def call_gemini(api_key: str, prompt: str) -> list[dict[str, str]]:
 def filter_reviews(
     candidates: list[dict[str, str]],
     history: list[str],
+    target_count: int = TARGET_COUNT,
 ) -> list[dict[str, str]]:
-    """Keep only clean, non-duplicate reviews."""
-    accepted: list[dict[str, str]] = []
+    """Keep clean, non-duplicate reviews balanced across all categories."""
+    by_cat: dict[str, list[dict[str, str]]] = {c: [] for c in ALLOWED_CATEGORIES}
     seen_pool = list(history)
 
     for item in candidates:
@@ -354,10 +387,21 @@ def filter_reviews(
         if is_too_similar(text, seen_pool):
             continue
 
-        accepted.append({"text": text, "category": cat})
+        by_cat[cat].append({"text": text, "category": cat})
         seen_pool.append(text)
 
-    return accepted
+    per_cat = max(1, target_count // len(ALLOWED_CATEGORIES))
+    balanced: list[dict[str, str]] = []
+    leftovers: list[dict[str, str]] = []
+
+    for cat in ALLOWED_CATEGORIES:
+        balanced.extend(by_cat[cat][:per_cat])
+        leftovers.extend(by_cat[cat][per_cat:])
+
+    if len(balanced) < target_count:
+        balanced.extend(leftovers[: target_count - len(balanced)])
+
+    return balanced[:target_count]
 
 
 def main() -> int:
@@ -369,7 +413,7 @@ def main() -> int:
     history = load_history()
     prompt = build_prompt(history, TARGET_COUNT + 6)
     raw_items = call_gemini(api_key, prompt)
-    fresh = filter_reviews(raw_items, history)[:TARGET_COUNT]
+    fresh = filter_reviews(raw_items, history, TARGET_COUNT)
 
     if len(fresh) < 10:
         print(f"Error: Only {len(fresh)} usable reviews generated; keeping existing reviews.json.", file=sys.stderr)
