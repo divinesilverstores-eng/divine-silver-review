@@ -18,7 +18,20 @@ HISTORY_FILE = ROOT_DIR / "reviews_history.json"
 ALLOWED_CATEGORIES = ("designs", "quality", "gifting", "service")
 TARGET_COUNT = int(os.environ.get("REVIEW_COUNT", "24"))
 MAX_HISTORY = 120
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4.4-flash-lite")
+PREFERRED_MODEL = os.environ.get("GEMINI_MODEL", "").strip()
+
+EXCLUDED_MODEL_KEYWORDS = (
+    "embedding",
+    "imagen",
+    "veo",
+    "tts",
+    "audio",
+    "robotics",
+    "computer-use",
+    "lyria",
+    "aqa",
+    "live",
+)
 
 BANNED_PHRASES = (
     "top-notch",
@@ -68,7 +81,7 @@ def is_too_similar(candidate: str, existing_list: list[str]) -> bool:
 
 
 def has_banned_phrase(text: str) -> bool:
-    """Reject overly robotic AI clichés and hashtags/emojis."""
+    """Reject overly robotic AI clichés and hashtags."""
     lower = text.lower()
     if "#" in text:
         return True
@@ -117,11 +130,65 @@ Strict realism rules (VERY IMPORTANT):
 """
 
 
-def call_gemini(api_key: str, prompt: str) -> list[dict[str, str]]:
-    """Call Gemini REST API and return parsed review items."""
+def _model_rank(model_id: str) -> tuple[int, int, tuple[int, ...], str]:
+    """Rank Gemini models: prefer stable flash/flash-lite and newer version numbers."""
+    low = model_id.lower()
+    is_stable = 0 if ("preview" in low or "exp" in low or "latest" in low) else 1
+    if "flash-lite" in low:
+        tier = 3
+    elif "flash" in low:
+        tier = 2
+    else:
+        tier = 1
+    nums = tuple(int(n) for n in re.findall(r"\d+", low)[:3])
+    return (tier, is_stable, nums, low)
+
+
+def discover_generate_content_models(api_key: str) -> list[str]:
+    """Query Gemini ListModels endpoint and return compatible text models in priority order."""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key={api_key}"
+    req = urllib.request.Request(url, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        print(f"Warning: ListModels failed: {exc}", file=sys.stderr)
+        return []
+
+    eligible: list[str] = []
+    for entry in data.get("models", []):
+        name = str(entry.get("name", ""))
+        methods = entry.get("supportedGenerationMethods", [])
+        if "generateContent" not in methods:
+            continue
+        model_id = name.removeprefix("models/")
+        low = model_id.lower()
+        if not low.startswith("gemini"):
+            continue
+        if any(bad in low for bad in EXCLUDED_MODEL_KEYWORDS):
+            continue
+        eligible.append(model_id)
+
+    eligible.sort(key=_model_rank, reverse=True)
+    return eligible
+
+
+def _parse_reviews_json(text_blob: str) -> list[dict[str, str]]:
+    """Parse structured JSON text from model output."""
+    cleaned = text_blob.strip()
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.IGNORECASE)
+    parsed = json.loads(cleaned)
+    items = parsed.get("reviews") if isinstance(parsed, dict) else parsed
+    if not isinstance(items, list):
+        raise RuntimeError(f"Unexpected JSON structure: {parsed}")
+    return items
+
+
+def call_generate_content(api_key: str, model_id: str, prompt: str) -> list[dict[str, str]]:
+    """Call Gemini v1beta generateContent endpoint for a specific model."""
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{GEMINI_MODEL}:generateContent?key={api_key}"
+        f"{model_id}:generateContent?key={api_key}"
     )
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
@@ -158,26 +225,109 @@ def call_gemini(api_key: str, prompt: str) -> list[dict[str, str]]:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=45) as resp:
-            raw = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"Gemini API HTTP {exc.code}: {detail}") from exc
+    with urllib.request.urlopen(req, timeout=45) as resp:
+        raw = json.loads(resp.read().decode("utf-8"))
 
     candidates = raw.get("candidates") or []
     if not candidates:
         raise RuntimeError(f"Empty Gemini response: {raw}")
 
     parts = candidates[0].get("content", {}).get("parts", [])
-    text_blob = "".join(p.get("text", "") for p in parts).strip()
-    text_blob = re.sub(r"^```(?:json)?\s*|\s*```$", "", text_blob, flags=re.IGNORECASE)
+    text_blob = "".join(p.get("text", "") for p in parts)
+    return _parse_reviews_json(text_blob)
 
-    parsed = json.loads(text_blob)
-    items = parsed.get("reviews") if isinstance(parsed, dict) else parsed
-    if not isinstance(items, list):
-        raise RuntimeError(f"Unexpected JSON structure: {parsed}")
-    return items
+
+def call_interactions_api(api_key: str, model_id: str, prompt: str) -> list[dict[str, str]]:
+    """Fallback to Gemini v1beta Interactions API."""
+    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+    payload = {
+        "model": model_id,
+        "input": prompt,
+        "response_format": {
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "reviews": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "text": {"type": "string"},
+                                "category": {
+                                    "type": "string",
+                                    "enum": list(ALLOWED_CATEGORIES),
+                                },
+                            },
+                            "required": ["text", "category"],
+                        },
+                    }
+                },
+                "required": ["reviews"],
+            },
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=45) as resp:
+        raw = json.loads(resp.read().decode("utf-8"))
+
+    texts: list[str] = []
+    for step in raw.get("steps", []):
+        for item in step.get("content", []):
+            if item.get("text"):
+                texts.append(item["text"])
+    for output in raw.get("outputs", []):
+        if output.get("text"):
+            texts.append(output["text"])
+
+    if not texts:
+        raise RuntimeError(f"Empty Interactions response: {raw}")
+    return _parse_reviews_json("".join(texts))
+
+
+def call_gemini(api_key: str, prompt: str) -> list[dict[str, str]]:
+    """Discover available Gemini models and try generateContent, then Interactions API fallback."""
+    discovered = discover_generate_content_models(api_key)
+    print(f"Discovered generateContent models: {discovered[:10]}")
+
+    candidates: list[str] = []
+    if PREFERRED_MODEL:
+        candidates.append(PREFERRED_MODEL)
+    for m in discovered:
+        if m not in candidates:
+            candidates.append(m)
+
+    errors: list[str] = []
+    for model_id in candidates[:6]:
+        try:
+            print(f"Trying generateContent with model: {model_id}")
+            return call_generate_content(api_key, model_id, prompt)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            errors.append(f"{model_id} (HTTP {exc.code}): {detail[:300]}")
+        except Exception as exc:
+            errors.append(f"{model_id}: {exc}")
+
+    for model_id in [PREFERRED_MODEL or "gemini-4.4-flash-lite", "gemini-4.4-flash-lite"]:
+        try:
+            print(f"Trying Interactions API with model: {model_id}")
+            return call_interactions_api(api_key, model_id, prompt)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            errors.append(f"interactions/{model_id} (HTTP {exc.code}): {detail[:300]}")
+        except Exception as exc:
+            errors.append(f"interactions/{model_id}: {exc}")
+
+    raise RuntimeError("All Gemini attempts failed:\n" + "\n".join(errors))
 
 
 def filter_reviews(
