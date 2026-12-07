@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -196,10 +197,11 @@ Do NOT repeat or closely paraphrase any of these previously used reviews:
 """
 
 
-def _model_rank(model_id: str) -> tuple[int, int, tuple[int, ...], str]:
-    """Rank Gemini models: prefer stable flash/flash-lite and newer version numbers."""
+def _model_rank(model_id: str) -> tuple[int, int, int, tuple[int, ...], str]:
+    """Rank Gemini models: prefer stable production models first, then flash/flash-lite, then newer version."""
     low = model_id.lower()
-    is_stable = 0 if ("preview" in low or "exp" in low or "latest" in low) else 1
+    is_stable = 0 if ("preview" in low or "exp" in low) else 1
+    is_not_alias = 0 if "latest" in low else 1
     if "flash-lite" in low:
         tier = 3
     elif "flash" in low:
@@ -207,7 +209,7 @@ def _model_rank(model_id: str) -> tuple[int, int, tuple[int, ...], str]:
     else:
         tier = 1
     nums = tuple(int(n) for n in re.findall(r"\d+", low)[:3])
-    return (tier, is_stable, nums, low)
+    return (is_stable, is_not_alias, tier, nums, low)
 
 
 def discover_generate_content_models(api_key: str) -> list[str]:
@@ -363,7 +365,7 @@ def call_interactions_api(api_key: str, model_id: str, prompt: str) -> list[dict
 def call_gemini(api_key: str, prompt: str) -> list[dict[str, str]]:
     """Discover available Gemini models and try generateContent, then Interactions API fallback."""
     discovered = discover_generate_content_models(api_key)
-    print(f"Discovered generateContent models: {discovered[:10]}")
+    print(f"Discovered generateContent models: {discovered}")
 
     candidates: list[str] = []
     if PREFERRED_MODEL:
@@ -373,23 +375,29 @@ def call_gemini(api_key: str, prompt: str) -> list[dict[str, str]]:
             candidates.append(m)
 
     errors: list[str] = []
-    for model_id in candidates[:6]:
-        try:
-            print(f"Trying generateContent with model: {model_id}")
-            return call_generate_content(api_key, model_id, prompt)
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            errors.append(f"{model_id} (HTTP {exc.code}): {detail[:300]}")
-        except Exception as exc:
-            errors.append(f"{model_id}: {exc}")
+    for model_id in candidates[:15]:
+        for attempt in range(2):
+            try:
+                print(f"Trying generateContent with model: {model_id} (attempt {attempt + 1})")
+                return call_generate_content(api_key, model_id, prompt)
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")
+                errors.append(f"{model_id} (HTTP {exc.code}): {detail[:250]}")
+                if exc.code in (503, 429) and attempt == 0:
+                    time.sleep(3)
+                    continue
+                break
+            except Exception as exc:
+                errors.append(f"{model_id}: {exc}")
+                break
 
-    for model_id in [PREFERRED_MODEL or "gemini-4.4-flash-lite", "gemini-4.4-flash-lite"]:
+    for model_id in candidates[:3]:
         try:
             print(f"Trying Interactions API with model: {model_id}")
             return call_interactions_api(api_key, model_id, prompt)
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
-            errors.append(f"interactions/{model_id} (HTTP {exc.code}): {detail[:300]}")
+            errors.append(f"interactions/{model_id} (HTTP {exc.code}): {detail[:250]}")
         except Exception as exc:
             errors.append(f"interactions/{model_id}: {exc}")
 
