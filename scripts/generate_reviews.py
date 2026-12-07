@@ -1,4 +1,4 @@
-"""Generate fresh, natural-sounding customer reviews for Divine Silver Jewel using Gemini API."""
+"""Generate fresh, universal showroom reviews for Divine Silver Jewel using Gemini API."""
 
 from __future__ import annotations
 
@@ -33,7 +33,9 @@ EXCLUDED_MODEL_KEYWORDS = (
     "live",
 )
 
-BANNED_PHRASES = (
+# Block robotic AI buzzwords AND all specific jewellery/non-jewellery item names
+# so every review stays 100% universal for any customer visiting the showroom.
+BANNED_WORDS_OR_PHRASES = (
     "top-notch",
     "top notch",
     "unparalleled",
@@ -51,20 +53,56 @@ BANNED_PHRASES = (
     "craftsmanship",
     "second to none",
     "kitchen work",
-    "rattle",
-    "baby shower",
     "rough spots",
     "rough use",
     "on their scale",
     "looked decent",
+    "ring",
+    "rings",
+    "bracelet",
+    "bracelets",
+    "kada",
+    "kadli",
+    "najariya",
+    "stud",
+    "studs",
+    "earring",
+    "earrings",
+    "chain",
+    "chains",
+    "toe ring",
+    "toe rings",
+    "bali",
+    "anklet",
+    "anklets",
+    "payal",
+    "mangalsutra",
+    "mangalsutras",
+    "pendant",
+    "pendants",
+    "necklace",
+    "necklaces",
+    "bangle",
+    "bangles",
     "murti",
     "idol",
+    "idols",
     "statue",
     "gift article",
+    "gift articles",
     "showpiece",
     "utensil",
+    "utensils",
     "pooja",
-    "silver coin",
+    "coin",
+    "coins",
+    "rattle",
+    "baby shower",
+)
+
+BANNED_PATTERN = re.compile(
+    r"\b(?:" + "|".join(re.escape(w) for w in BANNED_WORDS_OR_PHRASES) + r")\b",
+    flags=re.IGNORECASE,
 )
 
 
@@ -96,11 +134,10 @@ def is_too_similar(candidate: str, existing_list: list[str]) -> bool:
 
 
 def has_banned_phrase(text: str) -> bool:
-    """Reject overly robotic AI clichés and hashtags."""
-    lower = text.lower()
+    """Reject robotic AI clichés, hashtags, and specific item names."""
     if "#" in text:
         return True
-    return any(phrase in lower for phrase in BANNED_PHRASES)
+    return bool(BANNED_PATTERN.search(text))
 
 
 def load_history() -> list[str]:
@@ -117,47 +154,44 @@ def load_history() -> list[str]:
 
 
 def build_prompt(recent_reviews: list[str], count: int) -> str:
-    """Build a prompt tailored to Divine Silver Jewel's exact jewellery catalog and tone."""
+    """Build a prompt for universal showroom reviews with NO specific product names."""
     per_cat = max(1, count // len(ALLOWED_CATEGORIES))
     avoid_block = "\n".join(f"- {r}" for r in recent_reviews[-45:]) if recent_reviews else "(none)"
-    return f"""Write {count} brand-new Google review suggestions ({per_cat} per category) for "Divine Silver Jewel", a pure silver jewellery showroom in Junagadh, Gujarat (India).
+    return f"""Write {count} brand-new Google review suggestions ({per_cat} per category) for a silver jewellery showroom named "Divine Silver Jewel" in Junagadh, Gujarat (India).
 
-Exact products sold here (ONLY mention items from this catalog):
-- Rings: couple rings, gents rings, ladies rings, toe rings
-- Bracelets & Kada: ladies bracelets, gents bracelets, gents kada, ladies kada bracelets, baby kada, kadli, najariya
-- Neck & Ear jewellery: chains, men's chains, pendants, pendant sets, necklaces, mangalsutras, earrings, bali, men's studs
-- Foot jewellery: anklets, payal
+CRITICAL RULE — NO SPECIFIC PRODUCT NAMES:
+- Do NOT mention ANY specific jewellery item! Never write words like ring, couple ring, bracelet, kada, kadli, najariya, stud, earring, chain, toe ring, bali, anklet, payal, mangalsutra, pendant, necklace, bangle, coin, murti, idol, or gift article.
+- ONLY use universal terms like: "silver jewellery", "collection", "designs", "pieces", "variety", "gift", "shopping experience", "showroom", "store", "staff", "service", "price", "quality", "finishing", "packaging".
 
-STRICTLY DO NOT SELL (NEVER mention these):
-- NO murtis / idols / statues
-- NO silver gift articles / showpieces / utensils / pooja items / coins / baby rattles
-
-Exact style reference (match this crisp, warm, classy, 5-star showroom tone — do NOT copy):
+Exact style reference (match this crisp, warm, classy, universal 5-star tone — do NOT copy):
 - "Beautiful silver jewellery collection with really elegant designs."
 - "Excellent quality and the finishing is very neat."
 - "Staff was very helpful and polite throughout."
 - "Loved the designs, perfect for gifting."
 - "Premium quality silver at a fair price."
-- "Lovely couple ring designs, absolutely love them."
-- "Trustworthy shop with genuine, pure silver."
+- "Great collection for daily wear and special occasions."
+- "Very happy with my purchase, highly recommended."
 - "Friendly service and a smooth shopping experience."
+- "Best place in Junagadh for silver jewellery."
+- "Good variety and very reasonable prices."
+- "Trustworthy shop with genuine, pure silver."
+- "Great finishing and packaging, will definitely visit again."
 
-Language mix:
-- 21 reviews in clean, natural, classy English (7 to 16 words each, just like the examples above).
-- 3 reviews in light, natural Indian Hinglish (Roman script, warm & polite), e.g., "Couple rings aur bracelets ka collection bahut accha hai, staff bhi supportive hai."
+What every review should sound like:
+- Written by a happy shopper who just visited the showroom — universal enough that ANY customer can copy and post it.
+- Short, warm, polite, natural, and positive (7 to 16 words).
+- Mix in themes: helpful/polite staff, best collection in Junagadh (in 3-4 reviews), reasonable/fair pricing, pure silver & neat finishing, great for daily wear or gifting, and recommending to friends/family.
+- Language mix: 21 in clean English, and 3 in very light, polite Indian Hinglish (e.g., "Collection aur staff dono bahut acche hain, price bhi reasonable hai.").
+- NEVER use heavy AI cliché buzzwords: top-notch, unparalleled, exquisite, impeccable, seamless, delighted, plethora, testament, exceeded expectations, hidden gem, must-visit, look no further, craftsmanship, second to none.
+- No emojis, no hashtags, no quotation marks, plain period at the end.
 
-Strict rules (VERY IMPORTANT):
-1. Perspective: Written by a happy shopper right after buying silver jewellery at the showroom — NEVER mention "weeks of use", "rough use", "kitchen", "weighing scale", or lukewarm words like "decent".
-2. Gifting category: Always about gifting *silver jewellery* (e.g. couple rings, ladies bracelet, pendant set, men's chain, baby kada/kadli, necklace) — NEVER "gift articles" or "murtis".
-3. Mention "Junagadh" in only 2 or 3 reviews total.
-4. NEVER use heavy AI buzzwords: top-notch, unparalleled, exquisite, impeccable, seamless, delighted, plethora, testament, exceeded expectations, hidden gem, must-visit, look no further, craftsmanship, second to none.
-5. No emojis, no hashtags, no quotation marks, plain period at the end.
-6. Generate EXACTLY {per_cat} reviews for EACH of these 4 categories:
-   - "designs": variety, stylish/lightweight pieces, couple/gents/ladies rings, chains, kada, bracelets, payal, earrings, pendant sets, mangalsutra, necklaces, baby kada/najariya
-   - "quality": genuine pure silver, neat finishing, bright shine, trustworthy showroom
-   - "gifting": gifting silver jewellery (rings, bracelets, pendant sets, chains, baby kada/kadli) to family/loved ones, nice packaging
-   - "service": helpful & polite staff, fair/reasonable prices, smooth shopping experience
-7. Do NOT repeat or closely paraphrase any of these previously used reviews:
+Generate EXACTLY {per_cat} reviews for EACH of these 4 categories:
+- "designs": best collection in Junagadh, wide variety, stylish/elegant silver jewellery designs
+- "quality": pure genuine silver, shiny neat finishing, trustworthy showroom
+- "gifting": great designs & packaging for gifting, happy with purchase, highly recommended to others
+- "service": polite/helpful staff, reasonable/fair prices, smooth & pleasant shopping experience
+
+Do NOT repeat or closely paraphrase any of these previously used reviews:
 {avoid_block}
 """
 
@@ -367,7 +401,7 @@ def filter_reviews(
     history: list[str],
     target_count: int = TARGET_COUNT,
 ) -> list[dict[str, str]]:
-    """Keep clean, non-duplicate reviews balanced across all categories."""
+    """Keep clean, non-duplicate, universal reviews balanced across all categories."""
     by_cat: dict[str, list[dict[str, str]]] = {c: [] for c in ALLOWED_CATEGORIES}
     seen_pool = list(history)
 
@@ -411,7 +445,7 @@ def main() -> int:
         return 1
 
     history = load_history()
-    prompt = build_prompt(history, TARGET_COUNT + 6)
+    prompt = build_prompt(history, TARGET_COUNT + 8)
     raw_items = call_gemini(api_key, prompt)
     fresh = filter_reviews(raw_items, history, TARGET_COUNT)
 
