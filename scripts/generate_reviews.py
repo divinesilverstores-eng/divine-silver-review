@@ -17,8 +17,8 @@ REVIEWS_FILE = ROOT_DIR / "reviews.json"
 HISTORY_FILE = ROOT_DIR / "reviews_history.json"
 
 ALLOWED_CATEGORIES = ("designs", "quality", "gifting", "service")
-TARGET_COUNT = int(os.environ.get("REVIEW_COUNT", "24"))
-MAX_HISTORY = 120
+TARGET_COUNT = int(os.environ.get("REVIEW_COUNT", "20"))
+MAX_HISTORY = 45
 PREFERRED_MODEL = os.environ.get("GEMINI_MODEL", "").strip()
 
 EXCLUDED_MODEL_KEYWORDS = (
@@ -91,6 +91,8 @@ BANNED_WORDS_OR_PHRASES = (
     "statue",
     "gift article",
     "gift articles",
+    "article",
+    "articles",
     "showpiece",
     "utensil",
     "utensils",
@@ -107,29 +109,37 @@ BANNED_PATTERN = re.compile(
 )
 
 
+STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "both", "but", "by", "for",
+    "from", "great", "good", "here", "i", "in", "is", "it", "its", "my",
+    "nice", "of", "on", "or", "our", "really", "so", "that", "the", "their",
+    "there", "they", "this", "to", "very", "was", "were", "with", "you", "your",
+}
+
+
 def normalize_text(text: str) -> str:
     """Normalize text for duplicate and similarity checks."""
     return re.sub(r"[^a-z0-9\s]", "", text.lower()).strip()
 
 
-def is_too_similar(candidate: str, existing_list: list[str]) -> bool:
-    """Return True if candidate matches or shares too much overlap with recent reviews."""
+def is_too_similar(candidate: str, existing_list: list[str], threshold: float = 0.85) -> bool:
+    """Return True if candidate is an exact duplicate or nearly identical clone."""
     norm_cand = normalize_text(candidate)
     if not norm_cand:
         return True
-    cand_words = set(norm_cand.split())
-    if len(cand_words) < 4:
+    cand_words = set(norm_cand.split()) - STOP_WORDS
+    if len(cand_words) < 3:
         return True
 
     for old in existing_list:
         norm_old = normalize_text(old)
         if norm_cand == norm_old:
             return True
-        old_words = set(norm_old.split())
+        old_words = set(norm_old.split()) - STOP_WORDS
         if not old_words:
             continue
         overlap = len(cand_words & old_words) / max(len(cand_words), len(old_words))
-        if overlap >= 0.72:
+        if overlap >= threshold:
             return True
     return False
 
@@ -142,13 +152,13 @@ def has_banned_phrase(text: str) -> bool:
 
 
 def load_history() -> list[str]:
-    """Load previously generated review texts so new runs avoid repeating them."""
+    """Load the most recent generated review texts so new runs avoid repeating them."""
     if not HISTORY_FILE.exists():
         return []
     try:
         data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
         if isinstance(data, list):
-            return [str(x) for x in data if isinstance(x, str)]
+            return [str(x) for x in data if isinstance(x, str)][-MAX_HISTORY:]
     except Exception:
         pass
     return []
@@ -157,7 +167,7 @@ def load_history() -> list[str]:
 def build_prompt(recent_reviews: list[str], count: int) -> str:
     """Build a prompt for universal showroom reviews with NO specific product names."""
     per_cat = max(1, count // len(ALLOWED_CATEGORIES))
-    avoid_block = "\n".join(f"- {r}" for r in recent_reviews[-45:]) if recent_reviews else "(none)"
+    avoid_block = "\n".join(f"- {r}" for r in recent_reviews[-MAX_HISTORY:]) if recent_reviews else "(none)"
     return f"""Write {count} brand-new Google review suggestions ({per_cat} per category) for a silver jewellery showroom named "Divine Silver Jewel" in Junagadh, Gujarat (India).
 
 CRITICAL RULE — NO SPECIFIC PRODUCT NAMES:
@@ -182,7 +192,7 @@ What every review should sound like:
 - Written by a happy shopper who just visited the showroom — universal enough that ANY customer can copy and post it.
 - Short, warm, polite, natural, and positive (7 to 16 words).
 - Mix in themes: helpful/polite staff, best collection in Junagadh (in 3-4 reviews), reasonable/fair pricing, pure silver & neat finishing, great for daily wear or gifting, and recommending to friends/family.
-- Language mix: 21 in clean English, and 3 in very light, polite Indian Hinglish (e.g., "Collection aur staff dono bahut acche hain, price bhi reasonable hai.").
+- Language mix: mostly clean, natural, classy English (7 to 16 words each), and 3 to 4 in very light, polite Indian Hinglish (e.g., "Collection aur staff dono bahut acche hain, price bhi reasonable hai.").
 - NEVER use heavy AI cliché buzzwords: top-notch, unparalleled, exquisite, impeccable, seamless, delighted, plethora, testament, exceeded expectations, hidden gem, must-visit, look no further, craftsmanship, second to none.
 - No emojis, no hashtags, no quotation marks, plain period at the end.
 
@@ -408,6 +418,7 @@ def filter_reviews(
     candidates: list[dict[str, str]],
     history: list[str],
     target_count: int = TARGET_COUNT,
+    similarity_threshold: float = 0.85,
 ) -> list[dict[str, str]]:
     """Keep clean, non-duplicate, universal reviews balanced across all categories."""
     by_cat: dict[str, list[dict[str, str]]] = {c: [] for c in ALLOWED_CATEGORIES}
@@ -426,7 +437,7 @@ def filter_reviews(
             continue
         if has_banned_phrase(text):
             continue
-        if is_too_similar(text, seen_pool):
+        if is_too_similar(text, seen_pool, threshold=similarity_threshold):
             continue
 
         by_cat[cat].append({"text": text, "category": cat})
@@ -453,11 +464,16 @@ def main() -> int:
         return 1
 
     history = load_history()
-    prompt = build_prompt(history, TARGET_COUNT + 8)
+    prompt = build_prompt(history, TARGET_COUNT + 12)
     raw_items = call_gemini(api_key, prompt)
-    fresh = filter_reviews(raw_items, history, TARGET_COUNT)
+    print(f"Raw items from Gemini: {len(raw_items)}")
 
-    if len(fresh) < 10:
+    fresh = filter_reviews(raw_items, history, TARGET_COUNT, similarity_threshold=0.85)
+    if len(fresh) < 12:
+        # Fallback: check exact duplicates against history + stricter overlap only against latest 20
+        fresh = filter_reviews(raw_items, history[-20:], TARGET_COUNT, similarity_threshold=0.90)
+
+    if len(fresh) < 8:
         print(f"Error: Only {len(fresh)} usable reviews generated; keeping existing reviews.json.", file=sys.stderr)
         return 1
 
