@@ -111,9 +111,9 @@ BANNED_PATTERN = re.compile(
 
 STOP_WORDS = {
     "a", "an", "and", "are", "as", "at", "be", "both", "but", "by", "for",
-    "from", "great", "good", "here", "i", "in", "is", "it", "its", "my",
-    "nice", "of", "on", "or", "our", "really", "so", "that", "the", "their",
-    "there", "they", "this", "to", "very", "was", "were", "with", "you", "your",
+    "from", "here", "i", "in", "is", "it", "its", "my", "of", "on", "or",
+    "our", "really", "so", "that", "the", "their", "there", "they", "this",
+    "to", "very", "was", "were", "with", "you", "your",
 }
 
 
@@ -128,7 +128,7 @@ def is_too_similar(candidate: str, existing_list: list[str], threshold: float = 
     if not norm_cand:
         return True
     cand_words = set(norm_cand.split()) - STOP_WORDS
-    if len(cand_words) < 3:
+    if len(cand_words) < 2:
         return True
 
     for old in existing_list:
@@ -165,42 +165,37 @@ def load_history() -> list[str]:
 
 
 def build_prompt(recent_reviews: list[str], count: int) -> str:
-    """Build a prompt for universal showroom reviews with NO specific product names."""
+    """Build a prompt for crisp, one-liner universal showroom reviews."""
     per_cat = max(1, count // len(ALLOWED_CATEGORIES))
     avoid_block = "\n".join(f"- {r}" for r in recent_reviews[-MAX_HISTORY:]) if recent_reviews else "(none)"
-    return f"""Write {count} brand-new Google review suggestions ({per_cat} per category) for a silver jewellery showroom named "Divine Silver Jewel" in Junagadh, Gujarat (India).
+    return f"""Write {count} brand-new, crisp one-liner Google review suggestions ({per_cat} per category) for a silver jewellery showroom named "Divine Silver Jewel" in Junagadh, Gujarat (India).
 
 CRITICAL RULE — NO SPECIFIC PRODUCT NAMES:
-- Do NOT mention ANY specific jewellery item! Never write words like ring, couple ring, bracelet, kada, kadli, najariya, stud, earring, chain, toe ring, bali, anklet, payal, mangalsutra, pendant, necklace, bangle, coin, murti, idol, or gift article.
-- ONLY use universal terms like: "silver jewellery", "collection", "designs", "pieces", "variety", "gift", "shopping experience", "showroom", "store", "staff", "service", "price", "quality", "finishing", "packaging".
+- Do NOT mention ANY specific jewellery item! Never write words like ring, couple ring, bracelet, kada, kadli, najariya, stud, earring, chain, toe ring, bali, anklet, payal, mangalsutra, pendant, necklace, bangle, coin, murti, idol, article, or gift article.
+- ONLY use universal terms like: "silver jewellery", "collection", "designs", "pieces", "variety", "gifting", "staff", "service", "price", "budget friendly", "jewellery knowledge", "quality", "finishing", "showroom", "Junagadh".
 
-Exact style reference (match this crisp, warm, classy, universal 5-star tone — do NOT copy):
-- "Beautiful silver jewellery collection with really elegant designs."
-- "Excellent quality and the finishing is very neat."
-- "Staff was very helpful and polite throughout."
-- "Loved the designs, perfect for gifting."
-- "Premium quality silver at a fair price."
-- "Great collection for daily wear and special occasions."
-- "Very happy with my purchase, highly recommended."
-- "Friendly service and a smooth shopping experience."
-- "Best place in Junagadh for silver jewellery."
-- "Good variety and very reasonable prices."
-- "Trustworthy shop with genuine, pure silver."
-- "Great finishing and packaging, will definitely visit again."
+Target style (short, punchy, natural ONE-LINERS — 4 to 11 words each):
+- "Nice collection and very reasonable price."
+- "Good staff with nice jewellery knowledge."
+- "Budget friendly silver jewellery, perfect for gifting."
+- "Nice service and best collection in Junagadh."
+- "Helpful staff and genuine pure silver quality."
+- "Lovely designs, budget friendly and neat finishing."
+- "Great shopping experience, highly recommended to all."
+- "Staff has good jewellery knowledge and polite behaviour."
 
-What every review should sound like:
-- Written by a happy shopper who just visited the showroom — universal enough that ANY customer can copy and post it.
-- Short, warm, polite, natural, and positive (7 to 16 words).
-- Mix in themes: helpful/polite staff, best collection in Junagadh (in 3-4 reviews), reasonable/fair pricing, pure silver & neat finishing, great for daily wear or gifting, and recommending to friends/family.
-- Language mix: mostly clean, natural, classy English (7 to 16 words each), and 3 to 4 in very light, polite Indian Hinglish (e.g., "Collection aur staff dono bahut acche hain, price bhi reasonable hai.").
-- NEVER use heavy AI cliché buzzwords: top-notch, unparalleled, exquisite, impeccable, seamless, delighted, plethora, testament, exceeded expectations, hidden gem, must-visit, look no further, craftsmanship, second to none.
+What to cover across the batch:
+- Short, crisp one-liners (4 to 11 words — NOT long paragraphs).
+- Must cover all these themes naturally: nice collection, good/helpful staff, nice/quick service, reasonable price, budget friendly, perfect for gifting, good jewellery knowledge, pure silver quality, best collection in Junagadh (in 2-3 reviews), and recommending to others.
+- Language mix: mostly simple natural English one-liners, plus 2-3 light polite Hinglish one-liners (e.g., "Nice collection aur staff ka behaviour bhi bahut accha hai.").
+- NEVER use heavy AI buzzwords: top-notch, unparalleled, exquisite, impeccable, seamless, delighted, plethora, testament, exceeded expectations, hidden gem, must-visit, look no further, craftsmanship, second to none.
 - No emojis, no hashtags, no quotation marks, plain period at the end.
 
-Generate EXACTLY {per_cat} reviews for EACH of these 4 categories:
-- "designs": best collection in Junagadh, wide variety, stylish/elegant silver jewellery designs
+Generate EXACTLY {per_cat} one-liner reviews for EACH of these 4 categories:
+- "designs": nice collection, stylish/elegant silver jewellery, best collection in Junagadh
 - "quality": pure genuine silver, shiny neat finishing, trustworthy showroom
-- "gifting": great designs & packaging for gifting, happy with purchase, highly recommended to others
-- "service": polite/helpful staff, reasonable/fair prices, smooth & pleasant shopping experience
+- "gifting": perfect for gifting, budget friendly options, highly recommended
+- "service": good/helpful staff, nice service, reasonable price, good jewellery knowledge
 
 Do NOT repeat or closely paraphrase any of these previously used reviews:
 {avoid_block}
@@ -433,7 +428,7 @@ def filter_reviews(
         if cat not in ALLOWED_CATEGORIES:
             cat = "designs"
 
-        if len(text) < 18 or len(text) > 220:
+        if len(text) < 12 or len(text) > 180:
             continue
         if has_banned_phrase(text):
             continue
