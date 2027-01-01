@@ -1,52 +1,84 @@
 {
-  "updated_at": "2027-01-01T01:07:42Z",
+  "updated_at": "2027-01-01T12:04:46Z",
   "reviews": [
     {
-      "text": "Stunning silver jewellery collection available in this showroom.",
+      "text": "Best collection of silver jewellery available in Junagadh today.",
       "category": "designs"
     },
     {
-      "text": "Divine Silver Jewel has the best collection in Junagadh.",
+      "text": "Trendy silver jewellery designs found in this nice showroom.",
       "category": "designs"
     },
     {
-      "text": "Modern and stylish silver jewellery variety inside the store.",
+      "text": "Very pretty silver jewellery pieces available in multiple styles.",
       "category": "designs"
     },
     {
-      "text": "Nice collection aur designs bhi bahut hi sundar hain.",
+      "text": "Unique silver jewellery variety that stands out in Junagadh.",
       "category": "designs"
     },
     {
-      "text": "Latest silver jewellery variety available in this wonderful showroom.",
+      "text": "Wonderful designs of silver jewellery displayed nicely inside.",
       "category": "designs"
     },
     {
-      "text": "High standard of silver purity at this reliable store.",
+      "text": "Pure silver quality is very genuine at Divine Silver Jewel.",
       "category": "quality"
     },
     {
-      "text": "Genuine silver quality with neat finishing throughout the stock.",
+      "text": "Shiny and bright silver finishing on every single piece.",
       "category": "quality"
     },
     {
-      "text": "Pure silver quality is very reliable and authentic here.",
+      "text": "Trusted silver showroom in Junagadh with authentic metal standards.",
       "category": "quality"
     },
     {
-      "text": "Reliable metal quality and neat finishing on all silver pieces.",
+      "text": "Reliable silver quality makes this store totally dependable.",
       "category": "quality"
     },
     {
-      "text": "Budget friendly silver options perfect for giving presents.",
+      "text": "Real silver purity verified on all available stock items.",
+      "category": "quality"
+    },
+    {
+      "text": "Budget friendly silver pieces ideal for gifting your dear ones.",
       "category": "gifting"
     },
     {
-      "text": "Helpful staff and quick service inside the Junagadh showroom.",
+      "text": "Highly recommended silver showroom for buying presents.",
+      "category": "gifting"
+    },
+    {
+      "text": "Great gifting options available in economical silver ranges.",
+      "category": "gifting"
+    },
+    {
+      "text": "Perfect silver choices for birthdays and anniversary gifting.",
+      "category": "gifting"
+    },
+    {
+      "text": "Wonderful silver items to present at family wedding functions.",
+      "category": "gifting"
+    },
+    {
+      "text": "Friendly staff members with deep silver jewellery knowledge.",
       "category": "service"
     },
     {
-      "text": "Nice service and best collection in Junagadh right now.",
+      "text": "Reasonable price and very fast service at the counter.",
+      "category": "service"
+    },
+    {
+      "text": "Helpful staff guiding customers with polite and calm behaviour.",
+      "category": "service"
+    },
+    {
+      "text": "Affordable price range with welcoming service from everyone.",
+      "category": "service"
+    },
+    {
+      "text": "Good customer service and honest pricing on all silver items.",
       "category": "service"
     }
   ]
